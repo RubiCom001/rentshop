@@ -1,14 +1,10 @@
 # =============================================================================
-# Louez — one-command self-host
+# RentShop — Coolify deployment (upstream Louez image)
 # =============================================================================
-# `docker compose up -d` starts a complete standalone instance on
-# http://localhost:3000 with zero configuration: bundled MySQL, MinIO and
-# background removal, automatic schema setup at boot, the storefront at the
-# root of the site and the dashboard under /dashboard. Every value below can be
-# overridden from a .env file next to this compose file.
-#
-# Custom domain: set NEXT_PUBLIC_APP_URL and AUTH_URL to your public URL and
-# put a TLS reverse proxy in front of port 3000.
+# The stack includes MySQL, MinIO, background removal and automatic schema
+# setup at boot. Set deployment variables and secrets in Coolify.
+# The app exposes port 3000 only inside Docker; use Coolify's HTTPS proxy.
+# Set NEXT_PUBLIC_APP_URL and AUTH_URL to your public dashboard URL.
 # Multi-tenant (subdomain-routed) deployments: set LOUEZ_MODE=platform and
 # see .env.example for the full configuration surface.
 
@@ -20,8 +16,8 @@ services:
     #   context: .
     #   dockerfile: docker/Dockerfile.web
     #   target: app
-    ports:
-      - "${LOUEZ_PORT:-3000}:3000"
+    expose:
+      - "3000"
     environment:
       LOUEZ_MODE: ${LOUEZ_MODE:-standalone}
       # Self-hosted instances bill nobody: no Louez fee, subscription row or invoice,
@@ -91,6 +87,13 @@ services:
       NEXT_PUBLIC_FROMHELLO_KEY: ${NEXT_PUBLIC_FROMHELLO_KEY:-}
       NEXT_PUBLIC_FROMHELLO_COOKIE_DOMAIN: ${NEXT_PUBLIC_FROMHELLO_COOKIE_DOMAIN:-}
       CRON_SECRET: ${CRON_SECRET:-}
+      # Comma-separated, authenticated platform administrators.
+      PLATFORM_ADMIN_EMAILS: ${PLATFORM_ADMIN_EMAILS:-}
+      # Optional external marketplace integration (server-side HMAC secret).
+      MARKETPLACE_URL: ${MARKETPLACE_URL:-}
+      MARKETPLACE_CATALOG_SECRET: ${MARKETPLACE_CATALOG_SECRET:-}
+      # Publication must always be explicitly enabled by each store owner.
+      MARKETPLACE_DEFAULT_PUBLICATION_ENABLED: "false"
     volumes:
       - louez_data:/app/data
     depends_on:
