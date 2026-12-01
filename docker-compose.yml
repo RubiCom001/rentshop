@@ -1,5 +1,5 @@
 # =============================================================================
-# RentShop — Coolify deployment (upstream Louez image)
+# RentShop — Coolify deployment (build from repository)
 # =============================================================================
 # The stack includes MySQL, MinIO, background removal and automatic schema
 # setup at boot. Set deployment variables and secrets in Coolify.
@@ -10,12 +10,11 @@
 
 services:
   louez:
-    image: synapsr/louez:${LOUEZ_IMAGE_TAG:-latest}
-    # To run from source instead of the published image, replace `image:` with:
-    # build:
-    #   context: .
-    #   dockerfile: docker/Dockerfile.web
-    #   target: app
+    # Build the web app from this repository to include the latest MCP OAuth support.
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      target: app
     expose:
       - "3000"
     environment:
