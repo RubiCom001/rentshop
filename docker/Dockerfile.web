@@ -173,6 +173,7 @@ ENV HOSTNAME=0.0.0.0
 # The standalone output preserves the monorepo structure
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/apps/web/.next/static ./apps/web/.next/static
+COPY --chown=nextjs:nodejs LICENSE NOTICE ./
 
 # Copy public assets (static files) - must match monorepo structure
 # --chown so the non-root nextjs user can read them regardless of the
