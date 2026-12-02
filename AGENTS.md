@@ -4,6 +4,14 @@ Turborepo + pnpm monorepo. All conventions live in `docs/` — read them before 
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the stack, core principles, and framework decision tree.
 
+## Public engine boundary
+
+- Keep this repository limited to Louez and its engine changes, white-label changes, documented public API extensions, and the migrations, build scripts, deployment configuration and technical documentation needed to run or modify the engine.
+- Keep independent applications, business documentation, internal roadmaps, research and strategy outside this repository. Expose engine capabilities for other applications via documented HTTP APIs.
+- Preserve `LICENSE`, `NOTICE`, copyright and third-party notices. A modified network deployment must offer users the Corresponding Source for the revision they use. Include the scripts and configuration needed to build, install and run that source, and keep operational credentials out of Git.
+- Before each commit, check the repository and remote with `git rev-parse --show-toplevel` and `git remote get-url origin`. Review staged paths and content with `git diff --cached --name-status` and `git diff --cached`. Confirm that every change belongs to this public engine and contains no credentials or customer data.
+- If sensitive or proprietary material reaches a public ref, report it immediately with the affected paths and refs. Git history retains earlier commits. Public history rewrites, force-pushes, repository deletions and changes that disrupt the running deployment require explicit approval.
+
 ## Step 1 — Classify the task
 
 Before writing any code, classify what you are about to do:

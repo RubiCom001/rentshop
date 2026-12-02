@@ -4,6 +4,7 @@
     "description": "Eenvoudig en modern materiaalverhuurplatform"
   },
   "common": {
+    "sourceCode": "Broncode",
     "duration": "Duur",
     "price": "Prijs",
     "save": "Opslaan",

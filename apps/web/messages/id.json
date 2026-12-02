@@ -4,6 +4,7 @@
     "description": "Platform persewaan peralatan sederhana dan modern"
   },
   "common": {
+    "sourceCode": "Kode sumber",
     "duration": "Durasi",
     "price": "Harga",
     "save": "Simpan",

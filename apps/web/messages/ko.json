@@ -4,6 +4,7 @@
     "description": "심플하고 현대적인 장비 대여 플랫폼"
   },
   "common": {
+    "sourceCode": "소스 코드",
     "duration": "기간",
     "price": "가격",
     "save": "저장",

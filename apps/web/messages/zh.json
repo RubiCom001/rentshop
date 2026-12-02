@@ -4,6 +4,7 @@
     "description": "简洁现代的设备租赁平台"
   },
   "common": {
+    "sourceCode": "源代码",
     "duration": "持续时间",
     "price": "价格",
     "save": "保存",

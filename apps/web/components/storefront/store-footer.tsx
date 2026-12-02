@@ -10,6 +10,7 @@ import { SOCIAL_NETWORK_LABELS, SocialNetworkIcon } from "@/components/shared/so
 import { useChromeVariant } from "@/components/storefront/shell/use-chrome-variant";
 import { StorefrontLink } from "@/components/storefront/ui/storefront-link";
 import { LanguageSwitcher } from "@/components/ui/language-switcher";
+import { useSourceCodeLink } from "@/hooks/use-source-code-link";
 import { resolveLouezCreditHref, type LouezCreditTarget } from "@/lib/storefront/util.louez-credit";
 import { resolveStoreSocialLinks } from "@/lib/utils/util.store-social-links";
 
@@ -59,6 +60,7 @@ export const StoreFooter = ({
   louezCredit,
 }: StoreFooterProps) => {
   const t = useTranslations("storefront.footer");
+  const sourceCode = useSourceCodeLink();
   const locale = useLocale();
   const variant = useChromeVariant();
   const currentYear = new Date().getFullYear();
@@ -73,6 +75,9 @@ export const StoreFooter = ({
       <StorefrontLink prefetch={linkPrefetch} href="/legal" className={LINK_CLASS_NAME}>
         {t("legalNotice")}
       </StorefrontLink>
+      <a href={sourceCode.href} className={cn(LINK_CLASS_NAME, "underline underline-offset-4")}>
+        {sourceCode.label}
+      </a>
     </nav>
   );
 

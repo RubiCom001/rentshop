@@ -4,6 +4,7 @@
     "description": "Simple and modern equipment rental platform"
   },
   "common": {
+    "sourceCode": "Source code",
     "duration": "Duration",
     "price": "Price",
     "save": "Save",

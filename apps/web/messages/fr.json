@@ -4,6 +4,7 @@
     "description": "Plateforme de location de matériel simple et moderne"
   },
   "common": {
+    "sourceCode": "Code source",
     "duration": "Durée",
     "price": "Prix",
     "save": "Enregistrer",

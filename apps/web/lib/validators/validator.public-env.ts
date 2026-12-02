@@ -14,6 +14,14 @@ export const publicEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.url("NEXT_PUBLIC_APP_URL must be a valid URL"),
   NEXT_PUBLIC_APP_DOMAIN: z.string().min(1, "NEXT_PUBLIC_APP_DOMAIN is required"),
   NEXT_PUBLIC_DASHBOARD_SUBDOMAIN: z.string().default("app"),
+  NEXT_PUBLIC_SOURCE_CODE_URL: z
+    .url({ protocol: /^https$/, normalize: true })
+    .refine((value) => {
+      if (!URL.canParse(value)) return false;
+      const { username, password, search, hash } = new URL(value);
+      return !username && !password && !search && !hash;
+    }, "NEXT_PUBLIC_SOURCE_CODE_URL must be a public HTTPS URL with no credentials, query, or fragment")
+    .optional(),
   NEXT_PUBLIC_LOUEZ_DEMO_PARENT_ORIGINS: z
     .string()
     .refine((value) => {
@@ -93,6 +101,7 @@ export const getPublicEnvRuntimeValues = (
     NEXT_PUBLIC_APP_URL: appUrl,
     NEXT_PUBLIC_APP_DOMAIN: appDomain,
     NEXT_PUBLIC_DASHBOARD_SUBDOMAIN: source.NEXT_PUBLIC_DASHBOARD_SUBDOMAIN,
+    NEXT_PUBLIC_SOURCE_CODE_URL: source.NEXT_PUBLIC_SOURCE_CODE_URL,
     NEXT_PUBLIC_LOUEZ_DEMO_PARENT_ORIGINS: source.NEXT_PUBLIC_LOUEZ_DEMO_PARENT_ORIGINS,
     NEXT_PUBLIC_FORMAT_LOCALE: source.NEXT_PUBLIC_FORMAT_LOCALE,
     NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: source.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY,
