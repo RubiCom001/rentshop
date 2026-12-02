@@ -150,9 +150,10 @@ const SESSION_REFRESH_INTERVAL_SECONDS = 60 * 60 * 24;
 const SESSION_COOKIE_CACHE_SECONDS = 5 * 60;
 const PROD_DATABASE_SUFFIX = "ep5.lumy.cloud:6053/louez";
 const DEV_DATABASE_SUFFIX = "ep5.lumy.cloud:6984/louez";
-const AUTH_COOKIE_PREFIX = dbEnv.DATABASE_URL.endsWith(PROD_DATABASE_SUFFIX)
+// Build with validation skipped before a database URL is available at runtime.
+const AUTH_COOKIE_PREFIX = dbEnv.DATABASE_URL?.endsWith(PROD_DATABASE_SUFFIX)
   ? "louez-prod"
-  : dbEnv.DATABASE_URL.endsWith(DEV_DATABASE_SUFFIX)
+  : dbEnv.DATABASE_URL?.endsWith(DEV_DATABASE_SUFFIX)
     ? "louez-dev"
     : "better-auth";
 
