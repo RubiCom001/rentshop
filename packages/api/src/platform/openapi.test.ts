@@ -187,7 +187,9 @@ describe("OpenAPI document", () => {
         "POST /reservations/{id}": "reservations_update",
         "POST /reservations/{id}/status": "reservations_update_status",
         "POST /reservations/{id}/cancel": "reservations_cancel",
-      "POST /reservations/{id}/items/{itemId}/assign-unit": "reservations_assign_unit",
+        "POST /reservations/{id}/items/{itemId}/assign-unit": "reservations_assign_unit",
+        "GET /test-settlement-agreement": "reservations_get_test_settlement_agreement",
+        "POST /reservations/{id}/test-settlement": "reservations_settle_test",
         "PATCH /reservations/{id}/notes": "reservations_update_notes",
         "POST /reservations": "reservations_create",
         "POST /reservations/{reservationId}/payments": "record_payment",
@@ -501,7 +503,15 @@ describe("the public reference", () => {
     const served = operationsOf(await fetchDocument()).map(
       ({ operation }) => operation.operationId,
     );
-    assert.deepEqual([...served].sort(), [...exposedNames, "reservations_assign_unit"].sort());
+    assert.deepEqual(
+      [...served].sort(),
+      [
+        ...exposedNames,
+        "reservations_assign_unit",
+        "reservations_get_test_settlement_agreement",
+        "reservations_settle_test",
+      ].sort(),
+    );
     assert.equal(new Set(served).size, served.length, "each operation once");
   });
 

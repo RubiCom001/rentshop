@@ -694,6 +694,35 @@ A test checks the app's list against the app's router. Tests build their own exp
 - A write answers with `Louez-Operation-Id`, its receipt. A replayed write also sends `Louez-Replayed: true`.
 - An error keeps oRPC's JSON shape (`defined`, `code`, `status`, `message`) with our `data`: `code`, `retryable`, `i18nKey`, `details`. Two answers come from oRPC itself: an input the schema refuses is 400 `BAD_REQUEST` with `data.issues` and no `data.code`, and a body that is not JSON is 400 `BAD_REQUEST` without `data`. An unexpected failure is 500 `INTERNAL_SERVER_ERROR`, without `data` unless the platform threw it (`OUTPUT_INVALID`). A path no procedure matches gets the route's own 404, `{"message":"Not found"}`.
 
+### Local test checkout signing
+
+The REST-only test checkout is disabled by default. It requires a loopback
+`NEXT_PUBLIC_APP_URL`, `LOUEZ_BILLING=off`, the ID of one local QA store in
+`QA_SETTLEMENT_STORE_ID`, and the exact customer e-mail suffix in
+`QA_SETTLEMENT_EMAIL_SUFFIX`. For example, the synthetic suffix can be
+`@counter.example`. Only domains under `.example`, `.invalid` and `.test` are
+accepted. Use a server-side API key from the configured store, scoped to read or
+write reservations as appropriate. Other stores receive 404.
+
+1. `GET /api/v1/test-settlement-agreement?locale=en` returns the test agreement
+   `{version,title,text}`. The supported locales are `en`, `de` and `es`.
+   Present both `title` and `text` before collecting a signature.
+2. The integration creates a confirmed reservation through the normal API
+   using a synthetic customer and the exact internal note
+   `QA_EXTERNAL_TEST_SETTLEMENT`.
+3. `POST /api/v1/reservations/{id}/test-settlement` accepts
+   `{signerName,contractRevision,totalAmount,currency,locale}`. Use the version
+   displayed in step 1 and a decimal string for the total. The engine verifies
+   the reservation, signer, price and agreement revision and records native
+   checkout consent. The activity retains the reviewed agreement and the typed
+   name. A generated PDF uses those terms and a test watermark. The response is
+   `{id,contractRevision,totalAmount,currency,signed,signedAt}`. The same
+   recorded consent returns the original `signedAt`.
+
+The agreement describes a simulated rental. This endpoint neither charges a
+card nor records a payment in the rental ledger. Any demonstration payment
+simulation belongs to the calling integration.
+
 ### The public reference (beta)
 
 The OpenAPI document (`/api/v1/openapi.json`) and its reference (`/api/v1/docs`) are public, in every environment: anyone reads them without a key. `createApiReference` (`platform/openapi.ts`) serves them, and the route passes it to `handleOpenApiRequest`, which answers these two paths before any procedure.

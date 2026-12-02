@@ -137,7 +137,11 @@ export const EXPOSED_PROCEDURES: readonly string[] = [
 ];
 
 /** Integrations that use OpenAPI exclusively. These are never listed as MCP tools. */
-const OPENAPI_ONLY_PROCEDURES: readonly string[] = ["dashboard.reservations.assignUnit"];
+const OPENAPI_ONLY_PROCEDURES: readonly string[] = [
+  "dashboard.reservations.assignUnit",
+  "dashboard.reservations.readTestSettlementAgreement",
+  "dashboard.reservations.settleTestReservation",
+];
 
 /** Arguments the MCP bridge adds to a tool and maps onto headers. */
 export const BRIDGE_ARGUMENTS = ["idempotencyKey", "confirmationToken", "storeId"] as const;

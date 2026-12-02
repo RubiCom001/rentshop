@@ -2714,6 +2714,92 @@ export const manifest: Manifest = {
       "confirmation": false
     },
     {
+      "id": "reservations_get_test_settlement_agreement",
+      "group": "reservations",
+      "action": "get-test-settlement-agreement",
+      "method": "GET",
+      "path": "/test-settlement-agreement",
+      "summary": "Read Test Rental Agreement",
+      "description": "Returns the current test agreement for this store and locale. Show the title and text before collecting the test customer's signature. Available only for the configured local QA store.",
+      "pathParams": [],
+      "query": [
+        {
+          "name": "locale",
+          "flag": "locale",
+          "kind": "string",
+          "enum": [
+            "en",
+            "de",
+            "es"
+          ],
+          "required": true
+        }
+      ],
+      "body": null,
+      "idempotent": false,
+      "confirmation": false
+    },
+    {
+      "id": "reservations_settle_test",
+      "group": "reservations",
+      "action": "settle-test",
+      "method": "POST",
+      "path": "/reservations/{id}/test-settlement",
+      "summary": "Sign Test Rental Agreement",
+      "description": "Records the test customer's typed signature on the confirmed synthetic reservation in the configured local QA store. Send the exact agreement revision, locale, amount and currency presented to the customer. This call has no payment effect. Repeating the same signature returns its original date.",
+      "pathParams": [
+        {
+          "name": "id",
+          "flag": "id",
+          "kind": "string",
+          "required": true
+        }
+      ],
+      "query": [],
+      "body": {
+        "required": true,
+        "fields": [
+          {
+            "name": "locale",
+            "flag": "locale",
+            "kind": "string",
+            "enum": [
+              "en",
+              "de",
+              "es"
+            ],
+            "required": true
+          },
+          {
+            "name": "signerName",
+            "flag": "signer-name",
+            "kind": "string",
+            "required": true
+          },
+          {
+            "name": "contractRevision",
+            "flag": "contract-revision",
+            "kind": "string",
+            "required": true
+          },
+          {
+            "name": "totalAmount",
+            "flag": "total-amount",
+            "kind": "string",
+            "required": true
+          },
+          {
+            "name": "currency",
+            "flag": "currency",
+            "kind": "string",
+            "required": true
+          }
+        ]
+      },
+      "idempotent": true,
+      "confirmation": false
+    },
+    {
       "id": "online_store_update",
       "group": "online-store",
       "action": "update",

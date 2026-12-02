@@ -1,4 +1,4 @@
-import { validateReservationContract } from "@louez/api/services";
+import { readTestSettlementEvidence, validateReservationContract } from "@louez/api/services";
 import {
   getCustomerFieldValues,
   listCustomerFieldDefinitions,
@@ -36,6 +36,10 @@ function toNonEmptyString(value: string | null | undefined): string | null {
   return value.trim().length > 0 ? value : null;
 }
 
+function escapeHtml(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 export async function generateContract({
   reservationId,
   regenerate = false,
@@ -63,7 +67,18 @@ export async function generateContract({
     throw new Error("Reservation not found");
   }
 
+  const testSettlement =
+    reservation.source === "manual" &&
+    reservation.signatureMethod === "checkout" &&
+    reservation.signedAt
+      ? await readTestSettlementEvidence(reservation.id, reservation.signedAt)
+      : null;
+  const testCgv = testSettlement
+    ? `<h2>${escapeHtml(testSettlement.agreement.title)}</h2><p>${escapeHtml(testSettlement.agreement.text)}</p>`
+    : null;
+
   const locale =
+    testSettlement?.locale ??
     requestedLocale ??
     (reservation.locale && isLocale(reservation.locale) ? reservation.locale : "fr");
 
@@ -126,6 +141,7 @@ export async function generateContract({
     existingContract &&
     !regenerate &&
     !automaticallyValidatedAt &&
+    (!testCgv || existingContract.cgvSnapshot === testCgv) &&
     (!reservation.signedAt || existingContract.generatedAt >= reservation.signedAt)
   ) {
     return existingContract;
@@ -159,7 +175,10 @@ export async function generateContract({
   let cgvSnapshotToPersist: string | undefined = undefined;
 
   // Validated or signed contracts keep their snapshot whatever the current store setting.
-  if (isFinalContract && (shouldIncludeFullCgv || hasExistingCgvSnapshot)) {
+  if (testCgv) {
+    fullCgvHtml = testCgv;
+    cgvSnapshotToPersist = testCgv;
+  } else if (isFinalContract && (shouldIncludeFullCgv || hasExistingCgvSnapshot)) {
     const resolvedSnapshotRaw = hasExistingCgvSnapshot ? existingCgvSnapshotRaw : storeCgvRaw;
     fullCgvHtml = toNonEmptyString(resolvedSnapshotRaw);
 
@@ -283,8 +302,7 @@ export async function generateContract({
       currency: reservationCurrency(reservation.currency, store.settings),
       timezone: store.settings?.timezone || undefined,
       fullCgvHtml,
-      // A test reservation's contract binds no one (packages/db test-reservations.ts).
-      watermark: reservation.isTest ? getContractTestWatermark(locale) : null,
+      watermark: reservation.isTest || testSettlement ? getContractTestWatermark(locale) : null,
     }),
   );
 
@@ -326,7 +344,7 @@ export async function generateContract({
     number: documentNumber,
     fileName,
     fileUrl: `data:application/pdf;base64,${base64Content}`,
-    cgvSnapshot: isFinalContract && shouldIncludeFullCgv ? storeCgvRaw : null,
+    cgvSnapshot: testCgv ?? (isFinalContract && shouldIncludeFullCgv ? storeCgvRaw : null),
     generatedAt: readAt,
   });
 

@@ -18,7 +18,7 @@ export const REFERENCE_GROUPS: readonly ReferenceGroup[] = [
     name: "Reservations",
     description:
       "Rental requests, quotes and bookings, from the request to the return: list and read them, follow the calendar, the planning and what is due or late, change their status, cancel them and keep notes on them.",
-    prefixes: ["/reservations"],
+    prefixes: ["/reservations", "/test-settlement-agreement"],
   },
   {
     name: "Payments",

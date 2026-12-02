@@ -32,6 +32,8 @@ export interface ApiPorts {
    * `canUseAiVisibility`, where it is decided). Absent: it does not.
    */
   aiVisibility?: (storeId: string) => Promise<boolean>;
+  /** Opt-in store and synthetic address boundary on a local QA instance. */
+  qaSettlement?: { storeId: string; emailSuffix: string };
   storage: StoragePort;
   /**
    * The effects of a committed write that the app still owns: page
