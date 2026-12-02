@@ -4,6 +4,7 @@
     "description": "Einfache und moderne Plattform für Gerätevermietung"
   },
   "common": {
+    "sourceCode": "Quellcode",
     "duration": "Dauer",
     "price": "Preis",
     "save": "Speichern",

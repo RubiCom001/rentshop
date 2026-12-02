@@ -1,6 +1,7 @@
 import type { ApiPorts } from "@louez/api";
 import { isEmailConfigured } from "@louez/email";
 
+import { env } from "@/env";
 import { runAfterCommit } from "@/lib/api/after-commit";
 import { depositHoldsPort } from "@/lib/api/deposit-holds-port";
 import { dispatchApiEffects } from "@/lib/api/effects";
@@ -23,6 +24,15 @@ import { isSmsConfigured } from "@/lib/sms/client";
 import { getStripe, isConnectConfigured } from "@/lib/stripe/client";
 import { newStorePort } from "@/lib/stores/new-store-port";
 
+const appUrl = env.NEXT_PUBLIC_APP_URL;
+const qaOrigin = URL.canParse(appUrl) ? new URL(appUrl) : null;
+const localQaOrigin =
+  qaOrigin &&
+  ["http:", "https:"].includes(qaOrigin.protocol) &&
+  ["localhost", "127.0.0.1", "[::1]"].includes(qaOrigin.hostname) &&
+  !qaOrigin.username &&
+  !qaOrigin.password;
+
 /**
  * What the app lends the agent-ready API (packages/api platform/ports.ts).
  * Every transport (RPC, OpenAPI, MCP, uploads) passes this same object.
@@ -34,6 +44,13 @@ export const apiPorts: ApiPorts = {
   },
   aiVisibility: (storeId) => canUseAiVisibility({ id: storeId }),
   storage: apiStorage,
+  qaSettlement:
+    localQaOrigin &&
+    env.LOUEZ_BILLING === "off" &&
+    env.QA_SETTLEMENT_STORE_ID &&
+    env.QA_SETTLEMENT_EMAIL_SUFFIX
+      ? { storeId: env.QA_SETTLEMENT_STORE_ID, emailSuffix: env.QA_SETTLEMENT_EMAIL_SUFFIX }
+      : undefined,
   afterCommit: runAfterCommit,
   urls: apiUrls,
   runReservationEffects,

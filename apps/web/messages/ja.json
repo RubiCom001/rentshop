@@ -4,6 +4,7 @@
     "description": "シンプルかつモダンな機器レンタルプラットフォーム"
   },
   "common": {
+    "sourceCode": "ソースコード",
     "duration": "期間",
     "price": "価格",
     "save": "保存",

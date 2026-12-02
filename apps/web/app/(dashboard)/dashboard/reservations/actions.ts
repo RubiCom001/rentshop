@@ -51,7 +51,7 @@ import { resolveDateChangeRequests } from "@louez/api/services/date-change-reque
 import { enqueueRentalSessionsExpiry } from "@louez/api/services/rental-sessions";
 import { revalidatePath } from "next/cache";
 
-import { and, eq, gte, inArray, not, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 
 import { getRouteDistance, getStorefrontAvailability } from "@louez/api/services";
@@ -63,15 +63,12 @@ import {
   insertReservation,
   isStoreNotAcceptingReservationsError,
   lockCustomerRow,
-  lockReservationInTransaction,
   lockStoreRow,
   markReservation,
   reconcileReservationStock,
   reservationStatusConsumesStock,
-  type ReservationTransaction,
   retryTransactionOnDeadlock,
   runReservationOnlyChange,
-  runReservationTransaction,
 } from "@louez/db";
 import { isEmailConfigured } from "@louez/email";
 import {
@@ -87,7 +84,6 @@ import {
   productUnitEvents,
   productUnits,
   products,
-  type Transaction,
   reservationActivity,
   reservationItemDetails,
   reservationItemUnits,
@@ -225,11 +221,8 @@ import {
   type RecordedAmountVerdict,
 } from "@louez/api/services/payment-amount";
 import { recordDepositReturn, recordPaymentRefund } from "@louez/api/services/payment-records";
-import { buildUnitEvent } from "@louez/api/services/unit-mutations";
-import {
-  resolveUnitAssignmentScope,
-  unitMatchesAssignmentScope,
-} from "@louez/api/services/unit-availability";
+import { assignReservationItemUnits } from "@louez/api/services/reservation-unit-assignment";
+import { resolveUnitAssignmentScope } from "@louez/api/services/unit-availability";
 
 function getActionErrorKey(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.startsWith("errors.")) {
@@ -5417,359 +5410,14 @@ export async function assignUnitsToReservationItem(
       return { error: "errors.tooManyUnitsAssigned" };
     }
 
-    const unitEventPayload = {
+    const session = await auth();
+    const assignmentResult = await assignReservationItemUnits({
+      storeId: store.id,
       reservationId: item.reservationId,
       reservationItemId,
-    };
-
-    const session = await auth();
-    const actorUserId = session?.user?.id ?? null;
-    const blockingStatuses = getBlockingReservationStatuses(
-      store.settings?.pendingBlocksAvailability ?? true,
-    );
-    const turnoverBufferMinutes = store.settings?.turnoverBufferMinutes ?? 0;
-
-    const assignUnits = async (tx: Transaction, owner: ReservationTransaction) => {
-      // Locks come first, in the lock order of every reservation writer: the
-      // reservation's products by id, then the reservation, then the units by
-      // id. The owner entry runs READ COMMITTED, so every validation below,
-      // under these locks, reads the latest commit.
-      await lockReservationInTransaction(owner, {
-        reservationId: item.reservationId,
-        storeId: store.id,
-      });
-      const [lockedReservation] = await tx
-        .select({ id: reservations.id })
-        .from(reservations)
-        .where(and(eq(reservations.id, item.reservationId), eq(reservations.storeId, store.id)));
-
-      if (!lockedReservation) {
-        return { error: "errors.notFound" };
-      }
-
-      const sortedLockUnitIds = [...new Set(selectedUnitIds)].sort((a, b) =>
-        a.localeCompare(b, "en"),
-      );
-
-      if (sortedLockUnitIds.length > 0) {
-        await tx
-          .select({ id: productUnits.id })
-          .from(productUnits)
-          .where(inArray(productUnits.id, sortedLockUnitIds))
-          .orderBy(productUnits.id)
-          .for("update");
-      }
-
-      const [currentItem] = await tx
-        .select({
-          id: reservationItems.id,
-          productId: reservationItems.productId,
-          combinationKey: reservationItems.combinationKey,
-          selectedAttributes: reservationItems.selectedAttributes,
-          quantity: reservationItems.quantity,
-          reservationId: reservationItems.reservationId,
-          startDate: reservations.startDate,
-          endDate: reservations.endDate,
-        })
-        .from(reservationItems)
-        .innerJoin(reservations, eq(reservationItems.reservationId, reservations.id))
-        .where(and(eq(reservationItems.id, reservationItemId), eq(reservations.storeId, store.id)));
-
-      if (!currentItem) {
-        return { error: "errors.notFound" };
-      }
-
-      // A line of the reservation found under its lock: its product is one the
-      // lock above holds already.
-      const lockedProductsById = currentItem.productId
-        ? await lockReservationProducts(tx, store.id, [currentItem.productId])
-        : new Map();
-
-      if (selectedUnitIds.length > currentItem.quantity) {
-        return { error: "errors.tooManyUnitsAssigned" };
-      }
-
-      const existingAssignments = await tx
-        .select({
-          productUnitId: reservationItemUnits.productUnitId,
-          identifierSnapshot: reservationItemUnits.identifierSnapshot,
-        })
-        .from(reservationItemUnits)
-        .where(eq(reservationItemUnits.reservationItemId, reservationItemId));
-
-      const existingUnitIds = new Set(
-        existingAssignments.flatMap((assignment) =>
-          assignment.productUnitId ? [assignment.productUnitId] : [],
-        ),
-      );
-      const nextUnitIds = new Set(selectedUnitIds);
-      const unassignedUnitIds = [...existingUnitIds].filter((unitId) => !nextUnitIds.has(unitId));
-      const addedUnitIds = selectedUnitIds.filter((unitId) => !existingUnitIds.has(unitId));
-
-      const units =
-        selectedUnitIds.length > 0
-          ? await tx
-              .select({
-                id: productUnits.id,
-                productId: productUnits.productId,
-                combinationKey: productUnits.combinationKey,
-                attributes: productUnits.attributes,
-                identifier: productUnits.identifier,
-                lifecycleStatus: productUnits.lifecycleStatus,
-              })
-              .from(productUnits)
-              .where(inArray(productUnits.id, selectedUnitIds))
-          : [];
-      const unitById = new Map(units.map((unit) => [unit.id, unit]));
-
-      const missingAddedUnitIds = addedUnitIds.filter((unitId) => !unitById.has(unitId));
-      if (missingAddedUnitIds.length > 0) {
-        return {
-          error: "errors.invalidUnits",
-          failedUnitIds: missingAddedUnitIds,
-        };
-      }
-
-      const productMismatchUnitIds = addedUnitIds.filter(
-        (unitId) => unitById.get(unitId)?.productId !== currentItem.productId,
-      );
-      if (productMismatchUnitIds.length > 0) {
-        return {
-          error: "errors.unitProductMismatch",
-          failedUnitIds: productMismatchUnitIds,
-        };
-      }
-
-      const inactiveAddedUnitIds = addedUnitIds.filter(
-        (unitId) => unitById.get(unitId)?.lifecycleStatus !== "active",
-      );
-      if (inactiveAddedUnitIds.length > 0) {
-        return {
-          error: "errors.invalidUnits",
-          failedUnitIds: inactiveAddedUnitIds,
-        };
-      }
-
-      const assignmentScope = currentItem.productId
-        ? await resolveUnitAssignmentScope(tx, {
-            productId: currentItem.productId,
-            combinationKey: currentItem.combinationKey,
-            selectedAttributes: currentItem.selectedAttributes,
-          })
-        : null;
-      const combinationMismatchUnitIds = addedUnitIds.filter((unitId) => {
-        const unit = unitById.get(unitId);
-        return (
-          assignmentScope !== null &&
-          unit !== undefined &&
-          !unitMatchesAssignmentScope(assignmentScope, {
-            combinationKey: unit.combinationKey,
-            attributes: unit.attributes,
-          })
-        );
-      });
-      if (combinationMismatchUnitIds.length > 0) {
-        return {
-          error: "errors.unitCombinationMismatch",
-          failedUnitIds: combinationMismatchUnitIds,
-        };
-      }
-
-      // A pooled line may take units of any combination, so the chosen units
-      // must leave each combination enough stock for the lines that booked
-      // it specifically. Checked under the product lock, like a checkout.
-      if (
-        addedUnitIds.length > 0 &&
-        assignmentScope?.combinationKey === null &&
-        currentItem.productId
-      ) {
-        const productId = currentItem.productId;
-        const checkStock = (bufferMinutes: number) =>
-          reserveInventory({
-            tx,
-            storeId: store.id,
-            lockedProductsById,
-            lines: [
-              {
-                lineId: currentItem.id,
-                productId,
-                // Only the units being assigned are checked: a line booked
-                // with an explicit overbooking keeps its uncovered remainder.
-                quantity: selectedUnitIds.length,
-                selectedAttributes: currentItem.selectedAttributes ?? undefined,
-                combinationKey: currentItem.combinationKey,
-                assignedUnitIds: selectedUnitIds,
-                pooled: true,
-              },
-            ],
-            window: { start: currentItem.startDate, end: currentItem.endDate },
-            turnoverBufferMinutes: bufferMinutes,
-            blockingStatuses,
-            excludeReservationItemIds: [currentItem.id],
-            skipConsumableCheck: true,
-            skipRequiredAccessoryCheck: true,
-          });
-        const strictStock = await checkStock(0);
-        if (!strictStock.ok) {
-          // The units are valid; the stock is short: another booking needs them.
-          return { error: "errors.insufficientCapacity", failedUnitIds: addedUnitIds };
-        }
-        if (!overrideTurnoverBuffer && turnoverBufferMinutes > 0) {
-          const bufferedStock = await checkStock(turnoverBufferMinutes);
-          if (!bufferedStock.ok) {
-            return {
-              error: "errors.turnoverBufferConflict",
-              bufferConflict: true,
-              failedUnitIds: addedUnitIds,
-            };
-          }
-        }
-      }
-
-      if (addedUnitIds.length > 0) {
-        const siblingAssignments = await tx
-          .select({ productUnitId: reservationItemUnits.productUnitId })
-          .from(reservationItemUnits)
-          .innerJoin(
-            reservationItems,
-            eq(reservationItemUnits.reservationItemId, reservationItems.id),
-          )
-          .where(
-            and(
-              eq(reservationItems.reservationId, currentItem.reservationId),
-              not(eq(reservationItemUnits.reservationItemId, currentItem.id)),
-              inArray(reservationItemUnits.productUnitId, addedUnitIds),
-            ),
-          );
-        const siblingAssignedUnitIds = [
-          ...new Set(
-            siblingAssignments.flatMap((assignment) =>
-              assignment.productUnitId ? [assignment.productUnitId] : [],
-            ),
-          ),
-        ];
-        if (siblingAssignedUnitIds.length > 0) {
-          return {
-            error: "errors.invalidUnits",
-            failedUnitIds: siblingAssignedUnitIds,
-          };
-        }
-
-        const rentableUnits = await tx
-          .select({ id: productUnits.id })
-          .from(productUnits)
-          .where(
-            and(
-              inArray(productUnits.id, addedUnitIds),
-              buildUnitRentableDuringPredicate(tx, currentItem.startDate, currentItem.endDate),
-            ),
-          );
-        const rentableUnitIds = new Set(rentableUnits.map((unit) => unit.id));
-        const notRentableUnitIds = addedUnitIds.filter((unitId) => !rentableUnitIds.has(unitId));
-        if (notRentableUnitIds.length > 0) {
-          return {
-            error: "errors.invalidUnits",
-            failedUnitIds: notRentableUnitIds,
-          };
-        }
-
-        const busyUnitIds = await findBusyUnitIds(tx, {
-          unitIds: addedUnitIds,
-          start: currentItem.startDate,
-          end: currentItem.endDate,
-          blockingStatuses,
-          turnoverBufferMinutes,
-          excludeReservationItemId: currentItem.id,
-        });
-        const overlapUnitIds = [...busyUnitIds.entries()]
-          .filter(([, reason]) => reason === "overlap")
-          .map(([unitId]) => unitId);
-        const bufferUnitIds = [...busyUnitIds.entries()]
-          .filter(([, reason]) => reason === "buffer")
-          .map(([unitId]) => unitId);
-
-        if (overlapUnitIds.length > 0) {
-          return {
-            error: "errors.invalidUnits",
-            failedUnitIds: overrideTurnoverBuffer
-              ? overlapUnitIds
-              : [...overlapUnitIds, ...bufferUnitIds],
-          };
-        }
-
-        if (!overrideTurnoverBuffer && bufferUnitIds.length > 0) {
-          return {
-            error: "errors.turnoverBufferConflict",
-            bufferConflict: true,
-            failedUnitIds: bufferUnitIds,
-          };
-        }
-      }
-
-      const existingIdentifierByUnitId = new Map(
-        existingAssignments.flatMap((assignment) =>
-          assignment.productUnitId
-            ? [[assignment.productUnitId, assignment.identifierSnapshot]]
-            : [],
-        ),
-      );
-      const unitIdentifierById = new Map(units.map((unit) => [unit.id, unit.identifier]));
-      const assignmentsToInsert = selectedUnitIds.map((unitId) => ({
-        id: nanoid(),
-        reservationItemId,
-        productUnitId: unitId,
-        identifierSnapshot:
-          unitIdentifierById.get(unitId) || existingIdentifierByUnitId.get(unitId) || "",
-      }));
-      const unitEvents: Array<typeof productUnitEvents.$inferInsert> = [
-        ...unassignedUnitIds.map((unitId) =>
-          buildUnitEvent({
-            productUnitId: unitId,
-            event: {
-              storeId: store.id,
-              type: "unassigned",
-              actorUserId,
-              identifierSnapshot: existingIdentifierByUnitId.get(unitId) || unitId,
-              payload: unitEventPayload,
-            },
-          }),
-        ),
-        ...addedUnitIds.map((unitId) =>
-          buildUnitEvent({
-            productUnitId: unitId,
-            event: {
-              storeId: store.id,
-              type: "assigned",
-              actorUserId,
-              identifierSnapshot: unitIdentifierById.get(unitId) || unitId,
-              payload: unitEventPayload,
-            },
-          }),
-        ),
-      ];
-
-      await tx
-        .delete(reservationItemUnits)
-        .where(eq(reservationItemUnits.reservationItemId, reservationItemId));
-
-      if (assignmentsToInsert.length > 0) {
-        await tx.insert(reservationItemUnits).values(assignmentsToInsert);
-      }
-
-      if (unitEvents.length > 0) {
-        await tx.insert(productUnitEvents).values(unitEvents);
-      }
-
-      return {
-        success: true,
-        unitIdentifiers: selectedUnitIds.map(
-          (unitId) =>
-            unitIdentifierById.get(unitId) || existingIdentifierByUnitId.get(unitId) || unitId,
-        ),
-      };
-    };
-    const assignmentResult = await runReservationTransaction(assignUnits, {
-      reservationId: item.reservationId,
+      actorUserId: session?.user?.id ?? null,
+      settings: store.settings,
+      request: { kind: "replace", unitIds: selectedUnitIds, overrideTurnoverBuffer },
     });
 
     if ("error" in assignmentResult && assignmentResult.error) {

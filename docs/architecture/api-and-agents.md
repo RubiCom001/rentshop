@@ -666,13 +666,14 @@ Image storage is a port for now (`ports.storage`, built in `apps/web/lib/storage
 
 ## Exposure registry
 
-The RPC endpoint serves the whole router to the dashboard. OpenAPI and MCP serve only the procedures listed in `EXPOSED_PROCEDURES` (`platform/exposure.ts`), by router path, such as `dashboard.categories.create`. Each line is reviewed. A procedure enters the list when its contract follows the conventions above.
+The RPC endpoint serves the whole router to the dashboard. `EXPOSED_PROCEDURES` (`platform/exposure.ts`) lists procedures shared by OpenAPI and MCP, by router path, such as `dashboard.categories.create`. `OPENAPI_ONLY_PROCEDURES` lists routes for API key integrations. Each line is reviewed. A procedure enters a list when its contract follows the conventions above.
 
-`createExposure(router, paths)` builds what the two transports serve: the list of procedures, and the same procedures as a router. It throws when a listed procedure:
+`createExposure` builds the MCP tool descriptors and the complete OpenAPI router. It throws when a listed procedure:
 
 - is missing, or the path is a sub-router;
 - has no `meta.scope`, no input schema or no output schema;
-- has no `meta.mcp`, or `meta.mcp` excludes it;
+- lacks `meta.mcp` or declares an MCP exclusion in the shared list;
+- lacks an explicit OpenAPI operation, API key actor, or MCP exclusion in the OpenAPI-only list;
 - takes or returns something other than an object;
 - uses `idempotencyKey` or `confirmationToken` in its input (the MCP bridge adds them);
 - is reserved to a session or to platform staff;
@@ -693,11 +694,40 @@ A test checks the app's list against the app's router. Tests build their own exp
 - A write answers with `Louez-Operation-Id`, its receipt. A replayed write also sends `Louez-Replayed: true`.
 - An error keeps oRPC's JSON shape (`defined`, `code`, `status`, `message`) with our `data`: `code`, `retryable`, `i18nKey`, `details`. Two answers come from oRPC itself: an input the schema refuses is 400 `BAD_REQUEST` with `data.issues` and no `data.code`, and a body that is not JSON is 400 `BAD_REQUEST` without `data`. An unexpected failure is 500 `INTERNAL_SERVER_ERROR`, without `data` unless the platform threw it (`OUTPUT_INVALID`). A path no procedure matches gets the route's own 404, `{"message":"Not found"}`.
 
+### Local test checkout signing
+
+The REST-only test checkout is disabled by default. It requires a loopback
+`NEXT_PUBLIC_APP_URL`, `LOUEZ_BILLING=off`, the ID of one local QA store in
+`QA_SETTLEMENT_STORE_ID`, and the exact customer e-mail suffix in
+`QA_SETTLEMENT_EMAIL_SUFFIX`. For example, the synthetic suffix can be
+`@counter.example`. Only domains under `.example`, `.invalid` and `.test` are
+accepted. Use a server-side API key from the configured store, scoped to read or
+write reservations as appropriate. Other stores receive 404.
+
+1. `GET /api/v1/test-settlement-agreement?locale=en` returns the test agreement
+   `{version,title,text}`. The supported locales are `en`, `de` and `es`.
+   Present both `title` and `text` before collecting a signature.
+2. The integration creates a confirmed reservation through the normal API
+   using a synthetic customer and the exact internal note
+   `QA_EXTERNAL_TEST_SETTLEMENT`.
+3. `POST /api/v1/reservations/{id}/test-settlement` accepts
+   `{signerName,contractRevision,totalAmount,currency,locale}`. Use the version
+   displayed in step 1 and a decimal string for the total. The engine verifies
+   the reservation, signer, price and agreement revision and records native
+   checkout consent. The activity retains the reviewed agreement and the typed
+   name. A generated PDF uses those terms and a test watermark. The response is
+   `{id,contractRevision,totalAmount,currency,signed,signedAt}`. The same
+   recorded consent returns the original `signedAt`.
+
+The agreement describes a simulated rental. This endpoint neither charges a
+card nor records a payment in the rental ledger. Any demonstration payment
+simulation belongs to the calling integration.
+
 ### The public reference (beta)
 
 The OpenAPI document (`/api/v1/openapi.json`) and its reference (`/api/v1/docs`) are public, in every environment: anyone reads them without a key. `createApiReference` (`platform/openapi.ts`) serves them, and the route passes it to `handleOpenApiRequest`, which answers these two paths before any procedure.
 
-- The document holds exactly the procedures of the exposure registry. Its `operationId` is the tool name and its `summary` the tool title (`meta.mcp.title`). Its description is the operation's own REST text, `.route({ description })`, written for a developer: what the call does, its parameters, its refusals by code, the confirmation it asks for, other operations named by method and path; no tool, connection or "the user". The MCP tool keeps `meta.mcp.description`, written for an assistant (the links to give the user, the tools to call next). Every operation has both: the reference's test fails on an operation whose REST text is missing, is the tool's, speaks to an assistant ("show the user", "once they agree", tool, MCP, connection, agent, `storeId`), or names an MCP tool (a whole identifier equal to a name of the exposure registry or of a hand-written tool in `platform/inventory.ts`; a longer identifier that contains one passes), whatever the case of the words or of the identifier. An operation no API key can call (`POST /stores`) says so, with the code a key is answered.
+- The document holds exactly the procedures of the exposure registry. A shared operation uses its MCP tool name and title as defaults for its `operationId` and `summary`. An OpenAPI-only operation sets those fields explicitly. Its description is the operation's own REST text, `.route({ description })`, written for a developer: what the call does, its parameters, its refusals by code, the confirmation it asks for, other operations named by method and path; no tool, connection or "the user". The MCP tool keeps `meta.mcp.description`, written for an assistant (the links to give the user, the tools to call next). The reference's test fails on an operation whose REST text is missing, repeats its MCP tool's text, speaks to an assistant ("show the user", "once they agree", tool, MCP, connection, agent, `storeId`), or names an MCP tool (a whole identifier equal to a name of the exposure registry or of a hand-written tool in `platform/inventory.ts`; a longer identifier that contains one passes), whatever the case of the words or of the identifier. An operation no API key can call (`POST /stores`) says so, with the code a key is answered.
 - The menu groups the operations by the record they act on (Reservations, Payments, Inbox, Products, Units…), each group with a sentence: `REFERENCE_GROUPS` (`platform/openapi-tags.ts`) lists them in order, with the route prefixes of each; an operation goes to the group whose prefix matches the most of its route. A new route outside every prefix fails the reference's test: give it a group.
 - `info` starts with the beta notice (`OPENAPI_BETA_NOTICE`), then a short guide: what the API covers, authentication, the error format and the codes shared by the operations (`COMMON_ERROR_CODES`), confirmations, idempotency and receipts, limits. Every sentence of it must be true of the code: its numbers and names come from the constants they state (`API_RATE_LIMIT`, `OPENAPI_MAX_BODY_BYTES`, `MAX_IDEMPOTENCY_KEY_LENGTH`, `CONFIRMATION_TTL_MS`, `IDEMPOTENCY_REPLAY_MONTHS`, the approval's hours, polling interval and caps, the header names). Its "Approvals" section says how an operation a person approves goes. `info.version` is `1.0.0-beta`.
 - Every operation documents the error body: `components.schemas.Error`, through reusable responses (`components.responses`) that `documented` in `platform/exposure.ts` attaches: 400, 401 and 429 on all, 403 where a scope is checked, 412 where a confirmation may be asked, 415 on every operation but a GET, and `default`; an operation a person approves (`meta.personApproval`) 409, 412 and 429 for the approval's answers instead, its 429 with `Retry-After`. oRPC itself documents only the errors of an error map, which no procedure declares.

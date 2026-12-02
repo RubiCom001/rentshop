@@ -4,6 +4,7 @@
     "description": "Piattaforma di noleggio attrezzature semplice e moderna"
   },
   "common": {
+    "sourceCode": "Codice sorgente",
     "duration": "Durata",
     "price": "Prezzo",
     "save": "Salva",

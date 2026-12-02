@@ -5,17 +5,19 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { useInstanceConfig } from '@/components/instance-provider';
+import { useSourceCodeLink } from '@/hooks/use-source-code-link';
 
 const linkClassName = 'hover:text-primary underline underline-offset-4';
 
 /**
  * The sign-in page's legal footer. `/terms` is Louez Cloud's terms of service, which bind
  * only its customers, so an instance that does not bill its stores links the privacy
- * policy alone (louez-billing docs/plans/design.md §7.2).
+ * policy (louez-billing docs/plans/design.md §7.2).
  */
 export function LoginLegalNotice() {
   const t = useTranslations('auth');
   const { billingEnabled } = useInstanceConfig();
+  const sourceCode = useSourceCodeLink();
   const privacyLink = (
     <Link href="/privacy" target="_blank" rel="noopener noreferrer" className={linkClassName}>
       {t('privacyPolicy')}
@@ -35,6 +37,10 @@ export function LoginLegalNotice() {
       ) : (
         privacyLink
       )}
+      <span aria-hidden="true"> · </span>
+      <a href={sourceCode.href} className={linkClassName}>
+        {sourceCode.label}
+      </a>
     </p>
   );
 }

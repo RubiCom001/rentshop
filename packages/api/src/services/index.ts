@@ -19,6 +19,7 @@ export * from "./product-unit-history";
 export * from "./accessory-candidates";
 export * from "./push-notifications";
 export * from "./reservation-sign";
+export { readTestSettlementEvidence } from "./test-settlement";
 export * from "./reservation-contract-validation";
 export * from "./required-accessories";
 export * from "./reservation-edit-context";

@@ -81,6 +81,16 @@ export const env = createEnv({
     STRIPE_WEBHOOK_SECRET: z.string().optional(),
     STRIPE_CONNECT_WEBHOOK_SECRET: z.string().optional(),
 
+    // ===== Local QA checkout (disabled unless both are supplied) =====
+    QA_SETTLEMENT_STORE_ID: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{21}$/)
+      .optional(),
+    QA_SETTLEMENT_EMAIL_SUFFIX: z
+      .string()
+      .regex(/^@[a-z\d-]+(?:\.[a-z\d-]+)*\.(?:example|invalid|test)$/)
+      .optional(),
+
     // Stripe Price IDs: in EUR, with an amount per other currency (currency_options)
     STRIPE_PRICE_PRO_MONTHLY: z.string().optional(),
     STRIPE_PRICE_PRO_YEARLY: z.string().optional(),
@@ -450,6 +460,8 @@ export const env = createEnv({
     STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY,
     STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET,
     STRIPE_CONNECT_WEBHOOK_SECRET: process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
+    QA_SETTLEMENT_STORE_ID: process.env.QA_SETTLEMENT_STORE_ID,
+    QA_SETTLEMENT_EMAIL_SUFFIX: process.env.QA_SETTLEMENT_EMAIL_SUFFIX,
     STRIPE_PRICE_PRO_MONTHLY: process.env.STRIPE_PRICE_PRO_MONTHLY,
     STRIPE_PRICE_PRO_YEARLY: process.env.STRIPE_PRICE_PRO_YEARLY,
     STRIPE_PRICE_ULTRA_MONTHLY: process.env.STRIPE_PRICE_ULTRA_MONTHLY,

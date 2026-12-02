@@ -32,6 +32,7 @@ test("derives the public origin from AUTH_URL for zero-config containers", () =>
 test("reads and validates public values through a computed runtime lookup", () => {
   const runtime: Record<string, string | undefined> = {
     AUTH_URL: "https://reader.example.com",
+    NEXT_PUBLIC_SOURCE_CODE_URL: "https://code.example.test/source.tar.gz",
     NEXT_PUBLIC_GLEAP_API_KEY: "runtime-reader-key",
   };
   const config = readPublicEnvRuntime({
@@ -40,7 +41,22 @@ test("reads and validates public values through a computed runtime lookup", () =
 
   assert.equal(config.NEXT_PUBLIC_APP_URL, "https://reader.example.com");
   assert.equal(config.NEXT_PUBLIC_APP_DOMAIN, "reader.example.com");
+  assert.equal(config.NEXT_PUBLIC_SOURCE_CODE_URL, "https://code.example.test/source.tar.gz");
   assert.equal(config.NEXT_PUBLIC_GLEAP_API_KEY, "runtime-reader-key");
+});
+
+test("rejects unsafe public source URLs", () => {
+  const common = { AUTH_URL: "https://reader.example.com" };
+  for (const url of [
+    "not-a-url",
+    "javascript:alert(1)",
+    "http://code.example.test/source.tar.gz",
+    "https://user:password@code.example.test/source.tar.gz",
+    "https://code.example.test/source.tar.gz?token=private",
+    "https://code.example.test/source.tar.gz#private",
+  ]) {
+    assert.throws(() => parsePublicEnv({ ...common, NEXT_PUBLIC_SOURCE_CODE_URL: url }));
+  }
 });
 
 test("treats empty optional values as unset, as the bundled Compose file passes them", () => {

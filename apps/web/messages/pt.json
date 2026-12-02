@@ -4,6 +4,7 @@
     "description": "Plataforma de aluguel de equipamentos simples e moderna"
   },
   "common": {
+    "sourceCode": "Código-fonte",
     "duration": "Duração",
     "price": "Preço",
     "save": "Salvar",

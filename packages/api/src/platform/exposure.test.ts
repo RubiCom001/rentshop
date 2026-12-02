@@ -70,6 +70,41 @@ describe("exposure registry", () => {
     assert.equal(served.procedures.length, exposure.EXPOSED_PROCEDURES.length);
   });
 
+  test("documents the scanned-unit assignment as REST without exposing it through MCP", async () => {
+    const { appRouter } = await import("../router");
+    const { generateOpenApiDocument } = await import("./openapi");
+    const served = exposure.createExposure(appRouter);
+    const document = await generateOpenApiDocument(served.router);
+    const operation = document.paths?.["/reservations/{id}/items/{itemId}/assign-unit"]?.post;
+
+    assert.equal(operation?.operationId, "reservations_assign_unit");
+    assert.ok(!served.procedures.some(({ path }) => path === "dashboard.reservations.assignUnit"));
+  });
+
+  test("documents test settlement as REST without exposing it through MCP", async () => {
+    const { appRouter } = await import("../router");
+    const { generateOpenApiDocument } = await import("./openapi");
+    const served = exposure.createExposure(appRouter);
+    const document = await generateOpenApiDocument(served.router);
+
+    assert.equal(
+      document.paths?.["/test-settlement-agreement"]?.get?.operationId,
+      "reservations_get_test_settlement_agreement",
+    );
+    assert.equal(
+      document.paths?.["/reservations/{id}/test-settlement"]?.post?.operationId,
+      "reservations_settle_test",
+    );
+    assert.ok(
+      !served.procedures.some(({ path }) =>
+        [
+          "dashboard.reservations.readTestSettlementAgreement",
+          "dashboard.reservations.settleTestReservation",
+        ].includes(path),
+      ),
+    );
+  });
+
   test("every migrated capability is exposed, and every exposed procedure is in the inventory", async () => {
     const { appRouter } = await import("../router");
     const { capabilities } = await import("./inventory");

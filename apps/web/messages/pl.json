@@ -4,6 +4,7 @@
     "description": "Prosta i nowoczesna platforma wynajmu sprzętu"
   },
   "common": {
+    "sourceCode": "Kod źródłowy",
     "duration": "Czas trwania",
     "price": "Cena",
     "save": "Zapisz",

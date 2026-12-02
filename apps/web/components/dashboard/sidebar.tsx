@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import Gleap from "gleap";
+import { CodeXmlIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 
@@ -49,6 +50,7 @@ import { ThemeMenuSub } from "@/components/dashboard/theme-toggle";
 import { WhatsNewSidebarItem } from "@/components/dashboard/whats-new-sidebar-item";
 import { LanguageMenuSub } from "@/components/ui/language-switcher";
 
+import { useSourceCodeLink } from "@/hooks/use-source-code-link";
 import { useStorefrontUrl } from "@/hooks/use-storefront-url";
 import { aiCreditsQueries } from "@/lib/queries/ai-credits.queries";
 import { cn } from "@/lib/utils";
@@ -288,6 +290,7 @@ export const DashboardSidebar = ({
   reservationsPaused,
 }: DashboardSidebarProps) => {
   const pathname = usePathname();
+  const sourceCode = useSourceCodeLink();
   const balanceQuery = useQuery({
     ...aiCreditsQueries.balance(),
     enabled: aiCredits !== null,
@@ -324,6 +327,16 @@ export const DashboardSidebar = ({
             {reservationsPaused && <ReservationsPausedSidebarItem />}
             <WhatsNewSidebarItem />
             <HelpButton />
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                render={<a href={sourceCode.href} />}
+                tooltip={sourceCode.label}
+                aria-label={sourceCode.label}
+              >
+                <CodeXmlIcon aria-hidden="true" />
+                <span>{sourceCode.label}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
           </SidebarMenu>
           {/* <ReferralSidebarWidget /> */}
           <UserMenu

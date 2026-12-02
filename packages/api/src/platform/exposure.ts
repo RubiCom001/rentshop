@@ -14,10 +14,9 @@ import type { ProcedureScope } from "./permissions";
 import { checksCaller } from "./procedures";
 
 /**
- * The procedures the OpenAPI and MCP transports serve, by router path. The RPC
- * endpoint serves the whole router to the dashboard; these two serve only what
- * is listed here. Each line is reviewed: a procedure enters when its contract
- * follows docs/architecture/api-and-agents.md.
+ * The procedures shared by OpenAPI and MCP, by router path. The RPC endpoint
+ * serves the whole router to the dashboard. Each listed procedure follows
+ * docs/architecture/api-and-agents.md.
  */
 export const EXPOSED_PROCEDURES: readonly string[] = [
   "dashboard.categories.list",
@@ -137,6 +136,13 @@ export const EXPOSED_PROCEDURES: readonly string[] = [
   "dashboard.team.removeMember",
 ];
 
+/** Integrations that use OpenAPI exclusively. These are never listed as MCP tools. */
+const OPENAPI_ONLY_PROCEDURES: readonly string[] = [
+  "dashboard.reservations.assignUnit",
+  "dashboard.reservations.readTestSettlementAgreement",
+  "dashboard.reservations.settleTestReservation",
+];
+
 /** Arguments the MCP bridge adds to a tool and maps onto headers. */
 export const BRIDGE_ARGUMENTS = ["idempotencyKey", "confirmationToken", "storeId"] as const;
 
@@ -155,7 +161,7 @@ export interface ExposedProcedure {
   outputJsonSchema: Record<string, unknown>;
 }
 
-/** What the transports serve: the list, and the same procedures as a router. */
+/** MCP tool descriptors and the complete OpenAPI router. */
 export interface Exposure {
   procedures: readonly ExposedProcedure[];
   /** Only the exposed procedures, at their paths, with their OpenAPI documentation. */
@@ -262,7 +268,7 @@ function toolProblems(path: string, meta: ApiMeta, mcp: McpExposure): string[] {
  * MCP exposure (not an exclusion), takes and returns an object, and is not
  * reserved to a session or to platform staff.
  */
-function problemsOf(path: string, node: unknown): string[] {
+function problemsOf(path: string, node: unknown, openApiOnly: boolean): string[] {
   if (!isProcedure(node)) return [`${path}: no procedure at this path`];
   const def = node["~orpc"];
   const meta = def.meta as ApiMeta;
@@ -270,7 +276,13 @@ function problemsOf(path: string, node: unknown): string[] {
   if (!meta.scope && !meta.account) problems.push(`${path}: no meta.scope`);
   if (!def.inputSchema) problems.push(`${path}: no input schema`);
   if (!def.outputSchema) problems.push(`${path}: no output schema`);
-  if (!meta.mcp) problems.push(`${path}: no meta.mcp`);
+  if (openApiOnly) {
+    if (!meta.mcp || isExposure(meta.mcp)) problems.push(`${path}: missing an MCP exclusion`);
+    if (!def.route.path || !def.route.operationId || !def.route.summary || !def.route.description) {
+      problems.push(`${path}: no explicit OpenAPI operation`);
+    }
+    if (!meta.actors?.includes("api_key")) problems.push(`${path}: no API key actor`);
+  } else if (!meta.mcp) problems.push(`${path}: no meta.mcp`);
   else if (!isExposure(meta.mcp))
     problems.push(`${path}: meta.mcp excludes it (${meta.mcp.exclude})`);
   else problems.push(...toolProblems(path, meta, meta.mcp));
@@ -320,7 +332,7 @@ const responseRef = (name: string) => ({ $ref: `#/components/responses/${name}` 
  * that may carry `Retry-After`.
  */
 function documented(
-  meta: ExposedMeta,
+  meta: ApiMeta,
   operation: OpenAPI.OperationObject,
   options: { ownOperationId: boolean; checksBody: boolean; routePath?: string },
 ): OpenAPI.OperationObject {
@@ -362,12 +374,13 @@ function documented(
   responses["429"] = responseRef(meta.personApproval ? "ApprovalsFull" : "RateLimited");
   responses.default = responseRef("Error");
 
+  const tool = isExposure(meta.mcp) ? meta.mcp : undefined;
   return {
     ...operation,
     // The tool name, unless the procedure names its operation: stable for SDKs.
-    operationId: options.ownOperationId ? operation.operationId : meta.mcp.name,
-    summary: operation.summary ?? meta.mcp.title,
-    description: operation.description ?? meta.mcp.description,
+    operationId: options.ownOperationId ? operation.operationId : tool?.name,
+    summary: operation.summary ?? tool?.title,
+    description: operation.description ?? tool?.description,
     // The reference's group of its route (openapi-tags.ts); the scope's
     // domain for a route no group holds, such as a test fixture's.
     tags: operation.tags ?? [
@@ -381,7 +394,7 @@ function documented(
 }
 
 /** The same procedure, with its OpenAPI operation documented from its meta. */
-function withDocumentation(procedure: AnyProcedure, meta: ExposedMeta): AnyProcedure {
+function withDocumentation(procedure: AnyProcedure, meta: ApiMeta): AnyProcedure {
   const def = procedure["~orpc"];
   const spec = def.route.spec;
   // A procedure that writes its own whole operation keeps it.
@@ -411,19 +424,26 @@ function withDocumentation(procedure: AnyProcedure, meta: ExposedMeta): AnyProce
 export function createExposure(
   router: AnyRouter,
   paths: readonly string[] = EXPOSED_PROCEDURES,
+  openApiOnlyPaths: readonly string[] = paths === EXPOSED_PROCEDURES ? OPENAPI_ONLY_PROCEDURES : [],
 ): Exposure {
   const problems: string[] = [];
   const procedures: ExposedProcedure[] = [];
+  const openApiOnly: Array<{ path: string; procedure: AnyProcedure }> = [];
   const names = new Set<string>();
   const seen = new Set<string>();
 
-  for (const path of paths) {
+  for (const path of [...paths, ...openApiOnlyPaths]) {
     if (seen.has(path)) problems.push(`${path}: listed twice`);
     seen.add(path);
     const node = lookup(router, path);
-    const found = problemsOf(path, node);
+    const restOnly = openApiOnlyPaths.includes(path);
+    const found = problemsOf(path, node, restOnly);
     if (found.length > 0 || !isProcedure(node)) {
       problems.push(...found);
+      continue;
+    }
+    if (restOnly) {
+      openApiOnly.push({ path, procedure: withDocumentation(node, node["~orpc"].meta as ApiMeta) });
       continue;
     }
     const meta = node["~orpc"].meta as ExposedMeta;
@@ -450,7 +470,7 @@ export function createExposure(
   }
 
   const served: Record<string, unknown> = {};
-  for (const { path, procedure } of procedures) {
+  for (const { path, procedure } of [...procedures, ...openApiOnly]) {
     const segments = path.split(".");
     let node = served;
     for (const segment of segments.slice(0, -1)) {
