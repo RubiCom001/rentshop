@@ -422,7 +422,7 @@ const errorTable = [
 
 const OPENAPI_DESCRIPTION = `${OPENAPI_BETA_NOTICE}
 
-Louez's dashboard operations for scripts and integrations: products and categories, the follow-up of reservations and the payments recorded on them, statistics, the store's settings, its Stripe connection, the online store, the team, billing and more. The list grows; this reference is the list. Each operation is also a tool of Louez's MCP server for AI assistants, under its \`operationId\`. Operation descriptions name other operations by method and path, such as \`GET /products/{id}\`; some field descriptions still name them by \`operationId\`.
+Louez's dashboard operations for scripts and integrations: products and categories, the follow-up of reservations and the payments recorded on them, statistics, the store's settings, its Stripe connection, the online store, the team, billing and more. The list grows; this reference is the list. Operations available in Louez's MCP server for AI assistants use their \`operationId\` as the tool name. Operation descriptions name other operations by method and path, such as \`GET /products/{id}\`; some field descriptions still name them by \`operationId\`.
 
 ## Authentication
 

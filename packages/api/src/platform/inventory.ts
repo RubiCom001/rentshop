@@ -696,6 +696,12 @@ export const capabilities = [
     plan: { lot: "2e" },
   },
   {
+    id: "reservations.assignUnit",
+    sources: [procedure("reservations", "assignUnit")],
+    kind: "write",
+    plan: { lot: "2e" },
+  },
+  {
     id: "reservations.reassignItemUnit",
     sources: [action(SA.product, "reassignReservationItemUnit")],
     kind: "write",

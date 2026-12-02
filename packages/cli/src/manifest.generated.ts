@@ -2676,6 +2676,44 @@ export const manifest: Manifest = {
       "confirmation": false
     },
     {
+      "id": "reservations_assign_unit",
+      "group": "reservations",
+      "action": "assign-unit",
+      "method": "POST",
+      "path": "/reservations/{id}/items/{itemId}/assign-unit",
+      "summary": "Assign Scanned Unit",
+      "description": "Assigns an asset by its exact identifier on the line's product. The reservation must be confirmed and the line must be for one tracked returnable unit. Availability includes the store's turnover buffer. A new request for the same unit on a confirmed reservation returns changed: false. Reusing an Idempotency-Key replays the original response. An existing different assignment, an unavailable unit, or a line that cannot be assigned returns 409. An unknown reservation, line or identifier returns 404.",
+      "pathParams": [
+        {
+          "name": "id",
+          "flag": "id",
+          "kind": "string",
+          "required": true
+        },
+        {
+          "name": "itemId",
+          "flag": "item-id",
+          "kind": "string",
+          "required": true
+        }
+      ],
+      "query": [],
+      "body": {
+        "required": true,
+        "fields": [
+          {
+            "name": "identifier",
+            "flag": "identifier",
+            "kind": "string",
+            "required": true,
+            "description": "The unit identifier printed on the asset."
+          }
+        ]
+      },
+      "idempotent": true,
+      "confirmation": false
+    },
+    {
       "id": "online_store_update",
       "group": "online-store",
       "action": "update",

@@ -666,13 +666,14 @@ Image storage is a port for now (`ports.storage`, built in `apps/web/lib/storage
 
 ## Exposure registry
 
-The RPC endpoint serves the whole router to the dashboard. OpenAPI and MCP serve only the procedures listed in `EXPOSED_PROCEDURES` (`platform/exposure.ts`), by router path, such as `dashboard.categories.create`. Each line is reviewed. A procedure enters the list when its contract follows the conventions above.
+The RPC endpoint serves the whole router to the dashboard. `EXPOSED_PROCEDURES` (`platform/exposure.ts`) lists procedures shared by OpenAPI and MCP, by router path, such as `dashboard.categories.create`. `OPENAPI_ONLY_PROCEDURES` lists routes for API key integrations. Each line is reviewed. A procedure enters a list when its contract follows the conventions above.
 
-`createExposure(router, paths)` builds what the two transports serve: the list of procedures, and the same procedures as a router. It throws when a listed procedure:
+`createExposure` builds the MCP tool descriptors and the complete OpenAPI router. It throws when a listed procedure:
 
 - is missing, or the path is a sub-router;
 - has no `meta.scope`, no input schema or no output schema;
-- has no `meta.mcp`, or `meta.mcp` excludes it;
+- lacks `meta.mcp` or declares an MCP exclusion in the shared list;
+- lacks an explicit OpenAPI operation, API key actor, or MCP exclusion in the OpenAPI-only list;
 - takes or returns something other than an object;
 - uses `idempotencyKey` or `confirmationToken` in its input (the MCP bridge adds them);
 - is reserved to a session or to platform staff;
